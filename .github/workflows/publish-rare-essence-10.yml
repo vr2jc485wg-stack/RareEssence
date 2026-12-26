@@ -1,0 +1,18 @@
+name: Publish RareEssence 1.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-rare-essence-10.yml']
+permissions:
+  contents: write
+jobs:
+  release:
+    if: github.repository == 'vr2jc485wg-stack/RareEssence'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Publish numeric version 1.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create 1.0 --repo vr2jc485wg-stack/RareEssence --target 996bd69edef65f3abd3646c89bfdb2fd72b286a2 --title '體修 · 稀有精華 1.0' --notes '移動版測試模組。調高指定材料的吞噬精華概率，新增玄月真精與九陽真華吞噬來源。請使用存檔副本測試。' --latest
