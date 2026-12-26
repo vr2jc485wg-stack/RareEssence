@@ -1,4 +1,4 @@
--- RareEssence 1.0 | ACS mobile
+-- RareEssence 1.1 | ACS mobile
 -- Minimum Rate per existing DevourData row, not a multiplier on final inventory.
 local mod = GameMain:NewMod("RareEssence")
 local prefix = "Item_BodyPractice_"
@@ -57,6 +57,43 @@ local function patch(name)
         edits[#edits+1]={list=list,row=entry}
     end
 end
+-- Use the game's parsed LabelData (including IsFit restrictions). Keep the
+-- commonest pool, unlinked outcomes and mandatory special pools intact.
+local orange = {JieMie=true,TaiXu=true,XuanTian=true,XuanYue=true,JiuYang=true}
+local purple = {
+    EXJin=true,EXMu=true,EXShui=true,EXHuo=true,EXTu=true,
+    TaiYang=true,TaiYin=true,YongYe=true,WuXing=true,
+    JiaoLongYuanJing=true,XiongFengYuanJing=true,ZhuLongYuanJing=true
+}
+local function extend(src,dst,allowed,tier)
+    local seen={}
+    local function key(r)
+        return table.concat({r.ItemStr or "",r.BodyStr or "",r.Label or ""},"|")
+    end
+    for i=0,dst.Count-1 do seen[key(dst[i])]=true end
+    for i=0,src.Count-1 do
+        local r=src[i]
+        local item=r.ItemStr or ""
+        if item:sub(1,#prefix)==prefix and allowed[item:sub(#prefix+1)]
+            and (r.Label or ""):find(tier,1,true)==1 and r.Weight>0
+            and not seen[key(r)] then
+            dst:Add(r)
+            edits[#edits+1]={list=dst,row=r}
+            seen[key(r)]=true
+        end
+    end
+end
+local function patchLabels()
+    local mgr=PracticeMgr or CS.XiaWorld.PracticeMgr.Instance
+    local function pool(n)
+        local def=mgr:GetBPLabelCacheDef("Cache"..n)
+        return assert(def and def.Labels,"missing Cache"..n)
+    end
+    local c2,c3,c4=pool(2),pool(3),pool(4)
+    extend(c3,c2,purple,"QuenchingLabel_Lv3_")
+    extend(c4,c2,orange,"QuenchingLabel_Lv4_")
+    extend(c4,c3,orange,"QuenchingLabel_Lv4_")
+end
 local function undo(change)
     if change.list then change.list:Remove(change.row)
     elseif change.row.Rate==change.applied then change.row.Rate=change.old end
@@ -66,8 +103,15 @@ local function restore()
     edits={}
 end
 local function apply()
-    if not ThingMgr or not g_emThingType then return end
     restore()
+    local ok,err=pcall(patchLabels)
+    if not ok then
+        restore()
+        print("[RareEssence] quenching unavailable: "..tostring(err))
+    else
+        print("[RareEssence 1.1] extra quenching rows: "..#edits)
+    end
+    if not ThingMgr or not g_emThingType then return end
     for _,id in ipairs(sources) do
         local ok,err=pcall(patch,"Item_"..id)
         if not ok then print("[RareEssence] "..id..": "..tostring(err)) end
